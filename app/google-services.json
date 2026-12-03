@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "290326779168",
+    "project_id": "sakayko-jeepney-guide",
+    "storage_bucket": "sakayko-jeepney-guide.firebasestorage.app",
+    "firebase_url": "https://sakayko-jeepney-guide-default-rtdb.asia-southeast1.firebasedatabase.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:290326779168:android:c589cef0186f275dae7345",
+        "android_client_info": {
+          "package_name": "com.example.sakayko"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCR5y-DdkRrobpy_nlqtoo6C-CL2eGsfqU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
