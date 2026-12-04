@@ -10,6 +10,7 @@ constraintlayout = "2.1.4"
 googleGmsGoogleServices = "4.5.0"
 firebaseAuth = "25.0.0"
 firebaseDatabase = "21.0.0"
+firebaseBom = "35.2.0"
 osmdroid = "6.1.18"
 playServicesLocation = "21.3.0"
 
@@ -23,6 +24,8 @@ activity-ktx = { group = "androidx.activity", name = "activity-ktx", version.ref
 constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth", version.ref = "firebaseAuth" }
 firebaseDatabase = { group = "com.google.firebase", name = "firebase-database", version.ref = "firebaseDatabase" }
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
 osmdroidAndroid = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
 playServicesLocation = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
 

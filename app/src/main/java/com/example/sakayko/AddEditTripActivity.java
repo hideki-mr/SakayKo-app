@@ -11,17 +11,26 @@ import com.example.sakayko.databinding.ActivityAddEditTripBinding;
 import com.example.sakayko.model.Route;
 import com.example.sakayko.model.SavedTrip;
 import com.example.sakayko.util.FirebaseUtil;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.firestore.CollectionReference;
 
 public class AddEditTripActivity extends AppCompatActivity {
 
     private ActivityAddEditTripBinding binding;
+
     private DatabaseReference userTripsRef;
+    private CollectionReference userTripsCollection;
+
     private SavedTrip existingTrip;
     private boolean isEditMode = false;
     private String transferInstructions = "";
+
+    // Keeps the same ID when retrying a partially failed save.
+    private String pendingTripId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,28 +44,43 @@ public class AddEditTripActivity extends AppCompatActivity {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
 
         if (currentUser == null) {
-            Toast.makeText(this, "Please log in first", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Please log in first",
+                    Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
 
-        userTripsRef = FirebaseUtil.getUserTripsRef(currentUser.getUid());
+        String userId = currentUser.getUid();
+
+        // Realtime Database reference
+        userTripsRef = FirebaseUtil.getUserTripsRef(userId);
+
+        // Firestore collection reference
+        userTripsCollection =
+                FirebaseUtil.getUserTripsCollection(userId);
 
         if (getIntent().hasExtra("EDIT_TRIP")) {
 
             isEditMode = true;
-            existingTrip = (SavedTrip) getIntent().getSerializableExtra("EDIT_TRIP");
+            existingTrip = (SavedTrip)
+                    getIntent().getSerializableExtra("EDIT_TRIP");
 
             if (existingTrip != null) {
-                transferInstructions = existingTrip.getTransferInstructions();
+                transferInstructions =
+                        existingTrip.getTransferInstructions();
+
+                pendingTripId = existingTrip.getTripId();
             }
 
         } else if (getIntent().hasExtra("PREFILL_ROUTE")) {
 
-            Route prefillRoute = (Route) getIntent().getSerializableExtra("PREFILL_ROUTE");
+            Route prefillRoute = (Route)
+                    getIntent().getSerializableExtra("PREFILL_ROUTE");
 
             if (prefillRoute != null) {
-                transferInstructions = prefillRoute.getTransferInstructions();
+
+                transferInstructions =
+                        prefillRoute.getTransferInstructions();
 
                 binding.etTripName.setText(prefillRoute.getRouteName());
                 binding.etRouteName.setText(prefillRoute.getSignboard());
@@ -70,7 +94,8 @@ public class AddEditTripActivity extends AppCompatActivity {
 
                 if (prefillRoute.isTransferRequired()) {
                     binding.etNotes.setText(
-                            "Transfer Guidance: " + prefillRoute.getTransferInstructions()
+                            "Transfer Guidance: "
+                                    + prefillRoute.getTransferInstructions()
                     );
                 }
             }
@@ -101,12 +126,15 @@ public class AddEditTripActivity extends AppCompatActivity {
         String tripName = binding.etTripName.getText().toString().trim();
         String routeName = binding.etRouteName.getText().toString().trim();
         String origin = binding.etOrigin.getText().toString().trim();
-        String destination = binding.etDestination.getText().toString().trim();
+        String destination =
+                binding.etDestination.getText().toString().trim();
         String steps = binding.etSteps.getText().toString().trim();
         String notes = binding.etNotes.getText().toString().trim();
 
-        boolean transferRequired = binding.cbTransferRequired.isChecked();
+        boolean transferRequired =
+                binding.cbTransferRequired.isChecked();
 
+        // Validate trip name
         if (TextUtils.isEmpty(tripName)) {
             binding.tilTripName.setError("Trip label is required");
             return;
@@ -114,6 +142,7 @@ public class AddEditTripActivity extends AppCompatActivity {
             binding.tilTripName.setError(null);
         }
 
+        // Validate origin
         if (TextUtils.isEmpty(origin)) {
             binding.tilOrigin.setError("Origin landmark is required");
             return;
@@ -121,6 +150,7 @@ public class AddEditTripActivity extends AppCompatActivity {
             binding.tilOrigin.setError(null);
         }
 
+        // Validate destination
         if (TextUtils.isEmpty(destination)) {
             binding.tilDestination.setError("Destination landmark is required");
             return;
@@ -130,19 +160,20 @@ public class AddEditTripActivity extends AppCompatActivity {
 
         binding.btnSave.setEnabled(false);
 
-        String tripId;
-
-        if (isEditMode && existingTrip != null) {
-            tripId = existingTrip.getTripId();
-        } else {
-            tripId = userTripsRef.push().getKey();
+        // Generate one shared ID for both databases.
+        if (pendingTripId == null) {
+            pendingTripId = userTripsRef.push().getKey();
         }
 
-        if (tripId == null) {
-            Toast.makeText(this, "Failed to generate database key", Toast.LENGTH_SHORT).show();
+        if (pendingTripId == null) {
+            Toast.makeText(this, "Failed to generate database key",
+                    Toast.LENGTH_SHORT).show();
+
             binding.btnSave.setEnabled(true);
             return;
         }
+
+        String tripId = pendingTripId;
 
         SavedTrip savedTrip = new SavedTrip(
                 tripId,
@@ -158,30 +189,76 @@ public class AddEditTripActivity extends AppCompatActivity {
                 System.currentTimeMillis()
         );
 
-        userTripsRef.child(tripId).setValue(savedTrip, (error, ref) -> {
+        // Save to Realtime Database.
+        Task<Void> realtimeTask =
+                userTripsRef.child(tripId).setValue(savedTrip);
 
-            if (isFinishing() || isDestroyed()) return;
+        // Save the same trip to Cloud Firestore.
+        Task<Void> firestoreTask =
+                userTripsCollection.document(tripId).set(savedTrip);
 
-            if (error != null) {
+        // Wait until both database operations finish.
+        Tasks.whenAllComplete(realtimeTask, firestoreTask)
+                .addOnCompleteListener(task -> {
 
-                binding.btnSave.setEnabled(true);
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
 
-                Toast.makeText(
-                        AddEditTripActivity.this,
-                        "Failed to save: " + error.getMessage(),
-                        Toast.LENGTH_LONG
-                ).show();
+                    boolean realtimeSuccess =
+                            realtimeTask.isSuccessful();
 
-            } else {
+                    boolean firestoreSuccess =
+                            firestoreTask.isSuccessful();
 
-                Toast.makeText(
-                        AddEditTripActivity.this,
-                        isEditMode ? "Trip updated!" : "Trip saved successfully!",
-                        Toast.LENGTH_SHORT
-                ).show();
+                    binding.btnSave.setEnabled(true);
 
-                finish();
-            }
-        });
+                    if (realtimeSuccess && firestoreSuccess) {
+
+                        Toast.makeText(
+                                AddEditTripActivity.this,
+                                isEditMode
+                                        ? "Trip updated in both databases!"
+                                        : "Trip saved in both databases!",
+                                Toast.LENGTH_SHORT
+                        ).show();
+
+                        finish();
+
+                    } else if (realtimeSuccess) {
+
+                        Toast.makeText(
+                                AddEditTripActivity.this,
+                                "Saved in Realtime Database, but Firestore failed: "
+                                        + getErrorMessage(firestoreTask),
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                    } else if (firestoreSuccess) {
+
+                        Toast.makeText(
+                                AddEditTripActivity.this,
+                                "Saved in Firestore, but Realtime Database failed: "
+                                        + getErrorMessage(realtimeTask),
+                                Toast.LENGTH_LONG
+                        ).show();
+
+                    } else {
+
+                        Toast.makeText(
+                                AddEditTripActivity.this,
+                                "Both database saves failed. Please try again.",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    }
+                });
+    }
+
+    private String getErrorMessage(Task<Void> task) {
+        if (task.getException() != null) {
+            return task.getException().getMessage();
+        }
+
+        return "Unknown error";
     }
 }
